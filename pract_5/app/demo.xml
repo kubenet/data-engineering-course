@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <title>Практикум</title>
+  <link>https://example.org/</link>
+  <description>Учебная лента</description>
+  <item>
+    <title>Открылась лаборатория</title>
+    <link>https://example.org/lab</link>
+    <description><![CDATA[<p>Сегодня открылась <b>новая</b> лаборатория.</p>]]></description>
+  </item>
+  <item>
+    <title>Первая лекция</title>
+    <link>https://example.org/lecture</link>
+    <description>Изучаем потоки данных.</description>
+  </item>
+  <item>
+    <title>Домашнее задание</title>
+    <link>https://example.org/task</link>
+    <description>Повторите эксперимент.</description>
+  </item>
+</channel></rss>
