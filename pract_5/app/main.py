@@ -56,7 +56,7 @@ def catalog():
 
 
 @app.post("/feeds/refresh", status_code=202, summary="Отправить до 20 статей из RSS")
-async def refresh(request: Request, feed: feeds.Feed = feeds.Feed.demo):
+async def refresh(request: Request, feed: feeds.Feed = feeds.Feed.postgres):
     try:
         data = await feeds.load(feed.value)
     except httpx.HTTPError as error:

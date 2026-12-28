@@ -27,11 +27,12 @@ def fetch_feed(feed_url: str):
         response.raise_for_status()
 
     except requests.RequestException as error:
-        print(f"Ошибка загрузки ленты {feed_url}: {error}")
-        return [], ""
+        raise ValueError(f"Ошибка загрузки ленты {feed_url}: {error}") from error
 
     parsed = feedparser.parse(response.content)
 
+    if not parsed.entries:
+        raise ValueError("Источник не вернул записи RSS")
     if parsed.bozo:
         print(f"Предупреждение при разборе ленты {feed_url}: {parsed.bozo_exception}")
 

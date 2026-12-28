@@ -18,6 +18,7 @@ async def process(consumer, record):
             storage.save, article, record.partition, record.offset
         )
         outcome = "saved" if saved else "duplicate"
+        # TODO 5: выведите источник и ссылку для корректного события.
 
     # При ошибке SQLite сюда не попадём. После перезапуска запись придёт снова.
     partition = TopicPartition(record.topic, record.partition)

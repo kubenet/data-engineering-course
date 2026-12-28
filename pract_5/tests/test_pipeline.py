@@ -9,7 +9,7 @@ from aiokafka import TopicPartition
 from fastapi.testclient import TestClient
 
 from app import feeds, storage, worker
-from app.events import TOPIC
+from app.events import Article, TOPIC
 from app.main import app
 
 
@@ -20,10 +20,13 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(storage, "DB", Path(directory.name) / "test.db"))
         storage.init()
         self.consumer = AsyncMock()
-        entries, skipped = feeds.parse("demo", await feeds.load("demo"))
-        self.assertEqual((len(entries), skipped), (3, 0))
+        self.article = Article(
+            source="postgres", title="Pgpool-II 4.8.0 released.",
+            link="https://www.postgresql.org/about/news/pgpool-ii-480-released-3503/",
+            html="<p>Pgpool-II <b>4.8.0</b> released.</p>",
+        )
         self.record = SimpleNamespace(topic=TOPIC, partition=2, offset=7,
-                                      value=entries[0].model_dump_json().encode())
+                                      value=self.article.model_dump_json().encode())
 
     async def test_redelivery(self):
         await worker.process(self.consumer, self.record)
@@ -31,8 +34,8 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
         await worker.process(self.consumer, self.record)
         rows = storage.query("SELECT * FROM articles")
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["body_text"], "Сегодня открылась новая лаборатория.")
-        self.assertEqual(rows[0]["word_count"], 4)
+        self.assertEqual(rows[0]["body_text"], "Pgpool-II 4.8.0 released.")
+        self.assertEqual(rows[0]["word_count"], 3)
 
     async def test_failure_does_not_commit(self):
         with patch.object(storage, "save", side_effect=sqlite3.OperationalError):
@@ -51,8 +54,11 @@ class PipelineTest(unittest.IsolatedAsyncioTestCase):
             producer.return_value.send_and_wait.return_value = SimpleNamespace(partition=0, offset=5)
             with TestClient(app) as client:
                 self.assertEqual(client.post("/events", json={}).status_code, 422)
-                response = client.post("/feeds/refresh")
+                with patch.object(feeds, "load", return_value=b""), patch.object(
+                    feeds, "parse", return_value=([self.article], 0)
+                ):
+                    response = client.post("/feeds/refresh")
                 self.assertEqual(response.status_code, 202)
-                self.assertEqual(response.json()["published"], 3)
-                self.assertEqual(producer.return_value.send_and_wait.await_count, 3)
+                self.assertEqual(response.json()["published"], 1)
+                self.assertEqual(producer.return_value.send_and_wait.await_count, 1)
                 self.assertEqual(client.get("/stats").json(), [])

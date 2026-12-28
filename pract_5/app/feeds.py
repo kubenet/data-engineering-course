@@ -10,12 +10,10 @@ from pydantic import ValidationError
 from .events import Article
 
 CATALOG = json.loads(Path(__file__).with_name("feeds.json").read_text(encoding="utf-8"))
-Feed = Enum("Feed", {name: name for name in ["demo", *CATALOG]}, type=str)
+Feed = Enum("Feed", {name: name for name in CATALOG}, type=str)
 
 
 async def load(feed: str) -> bytes:
-    if feed == "demo":
-        return Path(__file__).with_name("demo.xml").read_bytes()
     async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
         url = CATALOG[feed]["url"]
         try:

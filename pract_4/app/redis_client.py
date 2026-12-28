@@ -31,7 +31,7 @@ def create_redis_client():
         # Проверяем, что сервер отвечает.
         client.ping()
 
-        print(f"Подключено к Redis: {config.REDIS_URL}")
+        print("Подключено к Redis")
 
         return client, False
 

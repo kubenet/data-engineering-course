@@ -1,0 +1,17 @@
+name: pract_6
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports: ["127.0.0.1:9096:9090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - metrics:/prometheus
+
+  api: &application
+    build: .
+    ports: ["127.0.0.1:8006:8000"]
+    volumes: ["articles:/app/data"]
+
+volumes:
+  articles:
+  metrics:

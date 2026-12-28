@@ -3,91 +3,20 @@ import os
 import random
 import statistics
 import time
-from datetime import datetime, timezone
 
-from app import cache, database
+from app import cache, config, database
 from app.redis_client import redis_client, redis_is_fake
 
 # Количество измеряемых операций.
 BENCH_OPS = int(os.getenv("BENCH_OPS", "300"))
 
-# Минимальное количество статей для бенчмарка.
-# Если статей меньше, будут созданы синтетические статьи.
-MIN_ARTICLES = int(os.getenv("BENCH_MIN_ARTICLES", "200"))
-
 
 def ensure_articles() -> list[int]:
-    """
-    Проверяет, что в базе есть статьи.
-
-    Если статей недостаточно, создаёт синтетические статьи.
-    Это позволяет запускать бенчмарк даже без доступа к интернету.
-    """
-
     with database.get_db() as conn:
-        count = conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
-
-        if count < MIN_ARTICLES:
-            print(f"Статей недостаточно: {count}. Создаём синтетические статьи.")
-
-            for i in range(count, MIN_ARTICLES):
-                title = f"Синтетическая статья {i}"
-                link = f"https://benchmark.local/articles/{i}"
-
-                body_text = (
-                    "Это тестовый текст для бенчмарка. "
-                    "Он используется, чтобы имитировать реальную статью. "
-                ) * 30
-
-                fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-                cursor = conn.execute(
-                    """
-                    INSERT OR IGNORE INTO articles (
-                        source,
-                        title,
-                        link,
-                        published,
-                        body_html,
-                        body_text,
-                        fetched_at
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        "Benchmark",
-                        title,
-                        link,
-                        None,
-                        f"<p>{body_text}</p>",
-                        body_text,
-                        fetched_at,
-                    )
-                )
-
-                article_id = cursor.lastrowid
-
-                if article_id:
-                    conn.executemany(
-                        """
-                        INSERT OR IGNORE INTO images (
-                            article_id,
-                            url
-                        )
-                        VALUES (?, ?)
-                        """,
-                        [
-                            (article_id, f"https://benchmark.local/images/{i}/1.jpg"),
-                            (article_id, f"https://benchmark.local/images/{i}/2.jpg"),
-                        ]
-                    )
-
-            # Новые статьи должны инвалидировать кэш списков.
-            cache.bump_cache_version()
-
-    with database.get_db() as conn:
-        rows = conn.execute("SELECT id FROM articles").fetchall()
-
+        rows = conn.execute("SELECT id FROM articles WHERE source IN (SELECT value FROM json_each(?))",
+                            (json.dumps(list(config.FEEDS)),)).fetchall()
+    if not rows:
+        raise SystemExit("Сначала загрузите RSS через POST /feeds/refresh")
     return [row[0] for row in rows]
 
 

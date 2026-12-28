@@ -1,32 +1,36 @@
-"""Сквозная проверка запущенного стенда. Создаёт одну уникальную статью."""
+"""Сквозная проверка с реальной лентой. Запускать при работающем стенде."""
+import os
 import time
-from uuid import uuid4
+from urllib.parse import urlencode, urlsplit
 
-import httpx
+import httpx as http
 
-source = f"check-{uuid4().hex}"
-event = {
-    "source": source, "title": "Проверка", "link": f"https://example.org/{source}",
-    "html": "<p>Раз два <b>три</b></p>",
-}
-with httpx.Client(base_url="http://127.0.0.1:8000", timeout=15) as client:
-    receipts = []
-    for _ in range(2):
-        response = client.post("/events", json=event)
-        response.raise_for_status()
-        assert response.status_code == 202
-        receipts.append(response.json())
-    first, second = receipts
-    assert first["partition"] == second["partition"]
-    assert first["offset"] < second["offset"]
-    for _ in range(60):
-        items = client.get("/articles", params={"source": source}).raise_for_status().json()["items"]
-        if items:
-            break
-        time.sleep(0.5)
-    assert len(items) == 1, "Проверьте журнал worker"
-    row = items[0]
-    assert row["word_count"] == 3 and row["body_text"] == "Раз два три"
-    assert row["kafka_partition"] == first["partition"] and row["kafka_offset"] == first["offset"]
-    assert client.get(f"/articles/{row['id']}").json() == row
-    print("OK", source, receipts)
+API = "http://127.0.0.1:8000"
+FEED = os.getenv("FEED", "postgres")
+
+
+def request(path, method="GET"):
+    response = http.request(method, API + path, timeout=60)
+    if response.status_code >= 400:
+        raise RuntimeError(response.text)
+    return response
+
+
+catalog = request("/feeds").json()
+print(FEED, catalog[FEED]["url"])
+receipt = request("/feeds/refresh?" + urlencode({"feed": FEED}), "POST").json()
+assert receipt["published"] == len(receipt["records"]) > 0
+expected = {row["link"] for row in receipt["records"]}
+path = "/articles?" + urlencode({"source": FEED, "limit": 100})
+for _ in range(60):
+    page = request(path).json()
+    if expected <= {row["link"] for row in page["items"]}:
+        break
+    time.sleep(0.5)
+else:
+    raise AssertionError("Проверьте журнал worker и страницы архива")
+rows = page["items"]
+assert len({r["link"] for r in rows}) == page["count"] > 0
+assert all(r["source"] == FEED and urlsplit(r["link"]).hostname for r in rows)
+assert all(len(r["body_text"].split()) == r["word_count"] for r in rows)
+print("OK", FEED, page["count"], rows[0]["link"])

@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -74,19 +75,4 @@ USER_AGENT = os.getenv(
     "FastAPI RSS Redis SQLite educational example"
 )
 
-# Список RSS-лент по умолчанию.
-# При необходимости можно заменить на любые другие открытые источники.
-FEEDS = [
-    {
-        "name": "Habr News",
-        "url": "https://habr.com/ru/rss/news/?fl=ru",
-    },
-    {
-        "name": "BBC News",
-        "url": "https://feeds.bbci.co.uk/news/rss.xml",
-    },
-    {
-        "name": "Ars Technica",
-        "url": "https://feeds.arstechnica.com/arstechnica/index",
-    },
-]
+FEEDS = json.loads((BASE_DIR / "app" / "feeds.json").read_text(encoding="utf-8"))

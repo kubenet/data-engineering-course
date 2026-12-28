@@ -65,14 +65,19 @@ def health() -> dict:
     }
 
 
-@app.post("/feeds/refresh")
-def refresh_feeds() -> dict:
-    """
-    Загружает статьи из RSS-лент и сохраняет новые статьи в SQLite.
+@app.get("/feeds")
+def catalog():
+    return config.FEEDS
 
-    Уже сохранённые статьи не дублируются благодаря уникальному полю link.
-    """
-    return rss_service.refresh_feeds(config.FEEDS)
+
+@app.post("/feeds/refresh")
+def refresh_feeds(feed: str = "postgres") -> dict:
+    if feed not in config.FEEDS:
+        raise HTTPException(404, "Неизвестный источник")
+    try:
+        return rss_service.refresh_feeds([{"name": feed, **config.FEEDS[feed]}])
+    except ValueError as error:
+        raise HTTPException(502, str(error)) from error
 
 
 @app.get("/articles")

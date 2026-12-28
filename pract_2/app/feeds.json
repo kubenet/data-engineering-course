@@ -1,0 +1,14 @@
+{
+  "postgres": {
+    "topic": "PostgreSQL",
+    "url": "https://www.postgresql.org/news.rss"
+  },
+  "science": {
+    "topic": "Наука",
+    "url": "https://nplus1.ru/rss"
+  },
+  "kotlin": {
+    "topic": "Kotlin",
+    "url": "https://blog.jetbrains.com/kotlin/feed/"
+  }
+}

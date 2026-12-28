@@ -99,7 +99,7 @@ def get_articles_cached(
 
     version = get_cache_version()
 
-    source_key = source or "all"
+    source_key = json.dumps(source)
 
     key = PAGE_KEY_TEMPLATE.format(
         version=version,
@@ -121,6 +121,7 @@ def get_articles_cached(
             source=source
         )
 
+    # TODO 4: задайте отдельный TTL для списков.
     redis_client.setex(
         key,
         config.CACHE_TTL,
