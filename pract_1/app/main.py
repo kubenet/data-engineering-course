@@ -1,16 +1,10 @@
-import json
-
-import redis
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException
 from pika.exceptions import AMQPError
 
-from . import feeds, jobs, metrics, storage
+from . import feeds, jobs, storage
 
-app = FastAPI(title="Новости кампуса · Практика 10")
+app = FastAPI(title="Новости кампуса · Практика 2")
 storage.init()
-app.middleware("http")(metrics.observe)
-app.get("/metrics")(metrics.expose)
-cache = redis.Redis(host="redis", decode_responses=True)
 
 
 @app.get("/feeds")
@@ -42,18 +36,9 @@ def job_result(job_id: str):
 
 
 @app.get("/articles")
-def articles(response: Response, source: str | None = None):
-    version = cache.get("cache:version") or "0"
-    key = f"articles:v{version}:{json.dumps(source)}"
-    raw = cache.get(key)
-    result = "HIT" if raw is not None else "MISS"
-    response.headers["X-Cache"] = result
-    metrics.CACHE.labels(result).inc()
-    if raw is not None:
-        return json.loads(raw)
+def articles(source: str | None = None):
     items = storage.query("""
         SELECT * FROM articles WHERE (? IS NULL OR source = ?) ORDER BY id DESC
     """, (source, source))
     page = {"count": len(items), "items": items}
-    cache.setex(key, 60, json.dumps(page))
     return page

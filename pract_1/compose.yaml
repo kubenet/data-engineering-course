@@ -1,0 +1,33 @@
+name: pract_2
+services:
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: student
+      RABBITMQ_DEFAULT_PASS: student
+    ports: ["127.0.0.1:15672:15672"]
+    volumes: ["queue:/var/lib/rabbitmq"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  api: &application
+    build: .
+    ports: ["127.0.0.1:8002:8000"]
+    volumes: ["articles:/app/data"]
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  worker:
+    <<: *application
+    ports: []
+    command: python -m app.worker
+    restart: on-failure
+
+volumes:
+  articles:
+  queue:

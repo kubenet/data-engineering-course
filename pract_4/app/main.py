@@ -1,133 +1,51 @@
-from typing import Optional
+from fastapi import FastAPI, HTTPException
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from . import feeds, metrics, storage
 
-from . import cache, config, database, rss_service
-from .redis_client import redis_client, redis_is_fake
-
-app = FastAPI(
-    title="RSS + FastAPI + Redis + SQLite",
-    description=(
-        "Учебный пример: загрузка RSS, хранение в SQLite, "
-        "кэширование в Redis и ускоренный повторный доступ."
-    ),
-    version="1.0.0",
-)
-
-
-@app.on_event("startup")
-def startup() -> None:
-    """
-    Инициализация при запуске приложения.
-    """
-    database.init_db()
-
-
-@app.get("/")
-def root() -> dict:
-    """
-    Корневой маршрут со списком основных маршрутов.
-    """
-    return {
-        "message": "RSS + FastAPI + Redis + SQLite",
-        "docs": "/docs",
-        "health": "/health",
-        "refresh_feeds": "POST /feeds/refresh",
-        "articles": "GET /articles",
-        "article_by_id": "GET /articles/{article_id}",
-    }
-
-
-@app.get("/health")
-def health() -> dict:
-    """
-    Проверка состояния приложения.
-    """
-
-    db_ok = True
-    redis_ok = True
-
-    try:
-        with database.get_db() as conn:
-            conn.execute("SELECT 1")
-    except Exception:
-        db_ok = False
-
-    try:
-        redis_client.ping()
-    except Exception:
-        redis_ok = False
-
-    return {
-        "db": db_ok,
-        "redis": redis_ok,
-        "redis_fake": redis_is_fake,
-    }
+app = FastAPI(title="Новости кампуса · Практика 6")
+storage.init()
+app.middleware("http")(metrics.observe)
+app.get("/metrics")(metrics.expose)
 
 
 @app.get("/feeds")
 def catalog():
-    return config.FEEDS
+    return feeds.SOURCES
+
+
+@app.get("/health")
+def health():
+    return storage.query("SELECT COUNT(*) AS articles FROM articles")[0]
 
 
 @app.post("/feeds/refresh")
-def refresh_feeds(feed: str = "postgres") -> dict:
-    if feed not in config.FEEDS:
+def refresh(feed: str = "postgres"):
+    if feed not in feeds.SOURCES:
         raise HTTPException(404, "Неизвестный источник")
     try:
-        return rss_service.refresh_feeds([{"name": feed, **config.FEEDS[feed]}])
+        articles = feeds.read_feed(feed)
     except ValueError as error:
         raise HTTPException(502, str(error)) from error
-
-
-@app.get("/articles")
-def articles(
-    response: Response,
-    limit: int = Query(default=20, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
-    source: Optional[str] = Query(default=None),
-) -> dict:
-    """
-    Возвращает список статей.
-
-    Сначала список ищется в Redis.
-    Если его там нет, он читается из SQLite и кэшируется.
-    """
-
-    items, from_cache = cache.get_articles_cached(
-        limit=limit,
-        offset=offset,
-        source=source
-    )
-
-    # Заголовок X-Cache показывает, откуда взяты данные.
-    # HIT - данные взяты из кэша.
-    # MISS - данные прочитаны из SQLite и затем закэшированы.
-    response.headers["X-Cache"] = "HIT" if from_cache else "MISS"
-
-    return {
-        "count": len(items),
-        "limit": limit,
-        "offset": offset,
-        "source": source,
-        "items": items,
-    }
+    saved = 0
+    for article in articles:
+        inserted = storage.save(article)
+        # TODO 6: увеличьте счётчик для saved или duplicate.
+        saved += inserted
+    return {"feed": feed, "received": len(articles), "saved": saved, "duplicate": len(articles) - saved}
 
 
 @app.get("/articles/{article_id}")
-def article(response: Response, article_id: int) -> dict:
-    """
-    Возвращает одну статью по идентификатору.
+def article(article_id: int):
+    rows = storage.query("SELECT * FROM articles WHERE id = ?", (str(article_id),))
+    if not rows:
+        raise HTTPException(404, "Статья не найдена")
+    return rows[0]
 
-    Сначала статья ищется в Redis.
-    Если её там нет, она читается из SQLite и кэшируется.
-    """
 
-    article, from_cache = cache.get_article_cached(article_id)
-
-    if article is None:
-        raise HTTPException(status_code=404, detail="Article not found")
-
-    response.headers["X-Cache"] = "HIT" if from_cache else "MISS"
-
-    return article
+@app.get("/articles")
+def articles(source: str | None = None):
+    items = storage.query("""
+        SELECT * FROM articles WHERE (? IS NULL OR source = ?) ORDER BY id DESC
+    """, (source, source))
+    page = {"count": len(items), "items": items}
+    return page

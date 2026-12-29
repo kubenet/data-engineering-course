@@ -10,5 +10,9 @@
   "kotlin": {
     "topic": "Kotlin",
     "url": "https://blog.jetbrains.com/kotlin/feed/"
+  },
+  "web": {
+    "topic": "Веб-разработка",
+    "url": "https://www.smashingmagazine.com/feed/"
   }
 }

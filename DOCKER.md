@@ -70,11 +70,11 @@ docker compose config --services
 
 | Папка | API на компьютере | Сервисы кроме api | Веб-панели |
 |---|---|---|---|
-| pract_2 | 8002 | rabbitmq, worker | RabbitMQ 15672 |
-| pract_4 | 8004 | redis | — |
-| pract_5 | 8005 | kafka, topic, worker | — |
-| pract_6 | 8006 | prometheus | Prometheus 9096 |
-| pract_10 | 8010 | rabbitmq, extractor, kafka, topic, worker, redis, prometheus | RabbitMQ 15680, Prometheus 9100 |
+| pract_1 | 8002 | rabbitmq, worker | RabbitMQ 15672 |
+| pract_2 | 8004 | redis | — |
+| pract_3 | 8005 | kafka, topic, worker | — |
+| pract_4 | 8006 | prometheus | Prometheus 9096 |
+| pract_5 | 8010 | rabbitmq, extractor, kafka, topic, worker, redis, prometheus | RabbitMQ 15680, Prometheus 9100 |
 
 На компьютере используйте `http://127.0.0.1:ПОРТ`. Внутри сети Compose действуют имена сервисов и внутренние порты, например `api:8000`, `redis:6379` и `kafka:9092`. Для контейнера адрес 127.0.0.1 указывает на него самого.
 
@@ -187,12 +187,12 @@ $job | ConvertTo-Json -Depth 6
 
 | Практика | Как прочитать ответ |
 |---|---|
-| 2 и 10 | HTTP 202 и id задания RabbitMQ. Проверьте результат ниже |
-| 4 | total_new показывает число новых строк в SQLite |
-| 5 | published и records показывают число событий и координаты Kafka |
-| 6 | received равно сумме saved и duplicate |
+| 1 и 5 | HTTP 202 и id задания RabbitMQ. Проверьте результат ниже |
+| 2 | total_new показывает число новых строк в SQLite |
+| 3 | published и records показывают число событий и координаты Kafka |
+| 4 | received равно сумме saved и duplicate |
 
-Только для № 2 и 10 выполните следующий запрос. Кратковременный 404 возможен, пока результат ещё не записан. Повторите GET через несколько секунд. При failed изучите error. В № 10 done подтверждает отправку в Kafka, запись в SQLite может ещё продолжаться.
+Только для № 1 и 5 выполните следующий запрос. Кратковременный 404 возможен, пока результат ещё не записан. Повторите GET через несколько секунд. При failed изучите error. В № 10 done подтверждает отправку в Kafka, запись в SQLite может ещё продолжаться.
 
 ```powershell
 Invoke-RestMethod "$api/jobs/$($job.id)"
@@ -206,7 +206,7 @@ $page.items | Format-Table id, source, title
 $page.items | Select-Object -First 1 | Format-List
 ```
 
-Проверьте ссылку и заголовок. Если обработка ещё идёт, повторяйте чтение страницы. Новый POST поставит ещё одно задание или снова загрузит ленту. В № 5 и 10 проверьте kafka_partition и kafka_offset.
+Проверьте ссылку и заголовок. Если обработка ещё идёт, повторяйте чтение страницы. Новый POST поставит ещё одно задание или снова загрузит ленту. В №  и 5 проверьте kafka_partition и kafka_offset.
 
 ## 6. RabbitMQ и Redis
 
@@ -324,10 +324,10 @@ curl.exe -sS "$api/metrics" | Select-String 'news_'
 
 | Где | Выражение | Что показывает |
 |---|---|---|
-| 6 и 10 | `sum by (status) (news_http_requests_total)` | Ответы API по коду |
-| 6 после задания | `sum by (result) (news_refresh_total)` | Итоги записи статей |
-| 10 | `sum by (result) (news_events_total)` | Обработанные события |
-| 10 | `sum by (result) (news_cache_total)` | Попадания и промахи кеша |
+| 3 и 5 | `sum by (status) (news_http_requests_total)` | Ответы API по коду |
+| 4 после задания | `sum by (result) (news_refresh_total)` | Итоги записи статей |
+| 5 | `sum by (result) (news_events_total)` | Обработанные события |
+| 5 | `sum by (result) (news_cache_total)` | Попадания и промахи кеша |
 
 ### Где задержалась статья в № 10
 
@@ -408,7 +408,7 @@ docker stats --no-stream
 | Сервис unhealthy или restarting | Изучите журнал сервиса и зависимостей. При нехватке памяти остановите свои лишние проекты |
 | API работает по старому коду | Проверьте сохранение файла и папку. Выполните `docker compose up --build -d` |
 | Ошибка RSS или 502 | Проверьте URL в GET /feeds и журналы. Попробуйте kotlin. Ошибка сайта возможна и при исправном Docker |
-| 202, но список пуст | В № 2 и 10 проверьте результат задания. В № 5 и 10 посмотрите LAG и логи worker |
+| 202, но список пуст | В № 1 и 5 проверьте результат задания. В № 3 и 5 посмотрите LAG и логи worker |
 | После запуска видны старые данные | Том сохранился. Используйте фильтр source или отдельный проект по разделу 9 |
 
 ### Собрать материалы для отчёта

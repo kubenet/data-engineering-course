@@ -19,8 +19,15 @@ def request(path, method="GET"):
 catalog = request("/feeds").json()
 print(FEED, catalog[FEED]["url"])
 receipt = request("/feeds/refresh?" + urlencode({"feed": FEED}), "POST").json()
-assert receipt["received"] == receipt["saved"] + receipt["duplicate"] > 0
-assert 'news_http_requests_total{route="/feeds/refresh",status="200"}' in request("/metrics").text
+for _ in range(120):
+    result = http.get(API + "/jobs/" + receipt["id"])
+    if result.status_code != 404:
+        result.raise_for_status()
+        receipt = result.json()
+        break
+    time.sleep(0.5)
+assert receipt.get("status") == "done", receipt
+assert receipt["received"] > 0
 path = "/articles?" + urlencode({"source": FEED})
 page = request(path).json()
 rows = page["items"]

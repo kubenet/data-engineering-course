@@ -1,6 +1,5 @@
 *
 !app/
-!scripts/
 !tests/
 !requirements.txt
 **/__pycache__

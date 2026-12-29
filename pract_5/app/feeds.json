@@ -1,22 +1,18 @@
 {
-  "astronomy": {"topic": "Астрономия", "url": "https://www.sciencedaily.com/rss/space_time/astronomy.xml"},
-  "biology": {"topic": "Биология", "url": "https://www.sciencedaily.com/rss/plants_animals/biology.xml"},
-  "ocean": {"topic": "Океанография", "url": "https://www.sciencedaily.com/rss/earth_climate/oceanography.xml"},
-  "brains": {"topic": "Нейробиология", "url": "https://www.sciencedaily.com/rss/mind_brain/neuroscience.xml"},
-  "fossils": {"topic": "Палеонтология", "url": "https://www.sciencedaily.com/rss/fossils_ruins/paleontology.xml"},
-  "physics": {"topic": "Физика", "url": "https://www.sciencedaily.com/rss/matter_energy/physics.xml"},
-  "chemistry": {"topic": "Химия", "url": "https://www.sciencedaily.com/rss/matter_energy/chemistry.xml"},
-  "plants": {"topic": "Ботаника", "url": "https://www.sciencedaily.com/rss/plants_animals/botany.xml"},
-  "animals": {"topic": "Зоология", "url": "https://www.sciencedaily.com/rss/plants_animals/animals.xml"},
-  "photo": {"topic": "Фотография", "url": "https://petapixel.com/feed/"},
-  "art": {"topic": "Искусство", "url": "https://www.thisiscolossal.com/feed/"},
-  "music": {"topic": "Музыкальные технологии", "url": "https://cdm.link/feed/"},
-  "web": {"topic": "Веб-разработка", "url": "https://www.smashingmagazine.com/feed/"},
-  "linux": {"topic": "Linux", "url": "https://www.omgubuntu.co.uk/feed"},
-  "architecture": {"topic": "Архитектура", "url": "https://www.archdaily.com/rss"},
-  "space_news": {"topic": "Космические исследования", "url": "https://www.sciencedaily.com/rss/space_time/space_exploration.xml"},
-  "science": {"topic": "Наука", "url": "https://nplus1.ru/rss"},
-  "postgres": {"topic": "PostgreSQL", "url": "https://www.postgresql.org/news.rss"},
-  "python": {"topic": "Python", "url": "https://blog.python.org/feeds/posts/default"},
-  "kotlin": {"topic": "Kotlin", "url": "https://blog.jetbrains.com/kotlin/feed/"}
+  "postgres": {
+    "topic": "PostgreSQL",
+    "url": "https://www.postgresql.org/news.rss"
+  },
+  "science": {
+    "topic": "Наука",
+    "url": "https://nplus1.ru/rss"
+  },
+  "kotlin": {
+    "topic": "Kotlin",
+    "url": "https://blog.jetbrains.com/kotlin/feed/"
+  },
+  "web": {
+    "topic": "Веб-разработка",
+    "url": "https://www.smashingmagazine.com/feed/"
+  }
 }

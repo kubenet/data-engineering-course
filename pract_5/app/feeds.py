@@ -1,6 +1,4 @@
-import asyncio
 import json
-from enum import Enum
 from pathlib import Path
 
 import feedparser
@@ -9,31 +7,25 @@ from pydantic import ValidationError
 
 from .events import Article
 
-CATALOG = json.loads(Path(__file__).with_name("feeds.json").read_text(encoding="utf-8"))
-Feed = Enum("Feed", {name: name for name in CATALOG}, type=str)
+SOURCES = json.loads(Path(__file__).with_name("feeds.json").read_text(encoding="utf-8"))
 
 
-async def load(feed: str) -> bytes:
-    async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
-        url = CATALOG[feed]["url"]
-        try:
-            response = await client.get(url)
-        except httpx.TransportError:
-            # Повторяем только чтение XML, пока ещё ничего не отправлено в Kafka.
-            await asyncio.sleep(1)
-            response = await client.get(url)
-        return response.raise_for_status().content
+def read_feed(source: str) -> list[Article]:
+    """Адрес выбирается только из каталога. Один запрос читает до 20 записей."""
+    try:
+        response = httpx.get(SOURCES[source]["url"], follow_redirects=True, timeout=12)
+        response.raise_for_status()
+    except httpx.HTTPError as error:
+        raise ValueError(f"{source}: не удалось получить RSS ({error})") from error
 
-
-def parse(feed: str, data: bytes):
-    entries = feedparser.parse(data).entries[:20]
     articles = []
-    for entry in entries:
+    for entry in feedparser.parse(response.content).entries[:20]:
         try:
-            articles.append(Article(
-                source=feed, title=entry.get("title"), link=entry.get("link"),
-                html=entry.get("summary", ""),
-            ))
+            article = Article(source=source, title=entry.get("title"),
+                              link=entry.get("link"), html=entry.get("summary", ""))
         except ValidationError:
             continue
-    return articles, len(entries) - len(articles)
+        articles.append(article)
+    if not articles:
+        raise ValueError(f"{source}: нет записей с корректным заголовком и ссылкой")
+    return articles

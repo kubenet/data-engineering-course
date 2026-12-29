@@ -1,28 +1,17 @@
+name: pract_6
 services:
-  redis:
-    image: redis:7-alpine
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  api:
-    build: .
-    depends_on:
-      redis:
-        condition: service_healthy
-    environment:
-      - DATABASE_FILE=/app/data/rss.db
-      - REDIS_URL=redis://redis:6379/0
-      - USE_FAKE_REDIS=false
-      - REDIS_FALLBACK_TO_FAKE=false
-      - CACHE_TTL=600
-      - MAX_ENTRIES_PER_FEED=20
-    ports:
-      - "127.0.0.1:8004:8000"
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports: ["127.0.0.1:9096:9090"]
     volumes:
-      - articles:/app/data
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - metrics:/prometheus
+
+  api: &application
+    build: .
+    ports: ["127.0.0.1:8006:8000"]
+    volumes: ["articles:/app/data"]
 
 volumes:
   articles:
+  metrics:

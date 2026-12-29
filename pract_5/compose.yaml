@@ -1,4 +1,4 @@
-name: pract_5
+name: pract_10
 services:
   kafka:
     image: apache/kafka:3.9.1
@@ -32,15 +32,45 @@ services:
     entrypoint: /opt/kafka/bin/kafka-topics.sh
     command: --bootstrap-server kafka:9092 --create --if-not-exists --topic rss.articles.v1 --partitions 3 --replication-factor 1
 
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: student
+      RABBITMQ_DEFAULT_PASS: student
+    ports: ["127.0.0.1:15680:15672"]
+    volumes: ["queue:/var/lib/rabbitmq"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports: ["127.0.0.1:9100:9090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - metrics:/prometheus
+
   api: &application
     build: .
+    ports: ["127.0.0.1:8010:8000"]
+    volumes: ["articles:/app/data"]
     depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
       topic:
         condition: service_completed_successfully
-    volumes:
-      - articles:/app/data
-    ports:
-      - "127.0.0.1:8005:8000"
 
   worker:
     <<: *application
@@ -48,6 +78,14 @@ services:
     command: python -m app.worker
     restart: on-failure
 
+  extractor:
+    <<: *application
+    ports: []
+    command: python -m app.extractor
+    restart: on-failure
+
 volumes:
-  journal:
   articles:
+  queue:
+  metrics:
+  journal:

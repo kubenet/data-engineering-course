@@ -1,94 +1,59 @@
-import asyncio
-from contextlib import asynccontextmanager
+import json
 
-import httpx
-from aiokafka import AIOKafkaProducer
-from aiokafka.errors import KafkaError
-from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import RedirectResponse
+import redis
+from fastapi import FastAPI, HTTPException, Response
+from pika.exceptions import AMQPError
 
-from . import feeds, storage
-from .events import BROKER, TOPIC, Article
+from . import feeds, jobs, metrics, storage
 
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    storage.init()
-    producer = AIOKafkaProducer(bootstrap_servers=BROKER, enable_idempotence=True)
-    await producer.start()
-    app.state.producer = producer
-    try:
-        yield
-    finally:
-        await producer.stop()
+app = FastAPI(title="Новости кампуса · Практика 10")
+storage.init()
+app.middleware("http")(metrics.observe)
+app.get("/metrics")(metrics.expose)
+cache = redis.Redis(host="redis", decode_responses=True)
 
 
-app = FastAPI(title="Практика 5 · Новости в Kafka", lifespan=lifespan)
+@app.get("/feeds")
+def catalog():
+    return feeds.SOURCES
 
 
-@app.get("/", include_in_schema=False)
-def root():
-    return RedirectResponse("/docs")
-
-
-@app.get("/health", summary="Проверить чтение SQLite")
+@app.get("/health")
 def health():
     return storage.query("SELECT COUNT(*) AS articles FROM articles")[0]
 
 
-@app.post("/events", status_code=202, summary="Отправить статью в Kafka")
-async def publish(article: Article, request: Request):
+@app.post("/feeds/refresh", status_code=202)
+def refresh(feed: str = "postgres"):
+    if feed not in feeds.SOURCES:
+        raise HTTPException(404, "Неизвестный источник")
     try:
-        result = await asyncio.wait_for(
-            request.app.state.producer.send_and_wait(
-                TOPIC, key=str(article.link).encode(),
-                value=article.model_dump_json().encode(),
-            ), timeout=10,
-        )
-    except (KafkaError, TimeoutError) as error:
-        raise HTTPException(503, "Нет подтверждения Kafka") from error
-    return {"link": str(article.link), "partition": result.partition, "offset": result.offset}
+        return jobs.enqueue(feed)
+    except AMQPError as error:
+        raise HTTPException(503, "Нет подтверждения RabbitMQ") from error
 
 
-@app.get("/feeds", summary="Список интернет-источников")
-def catalog():
-    return feeds.CATALOG
-
-
-@app.post("/feeds/refresh", status_code=202, summary="Отправить до 20 статей из RSS")
-async def refresh(request: Request, feed: feeds.Feed = feeds.Feed.postgres):
-    try:
-        data = await feeds.load(feed.value)
-    except httpx.HTTPError as error:
-        raise HTTPException(502, "Не удалось загрузить RSS") from error
-    articles, skipped = await asyncio.to_thread(feeds.parse, feed.value, data)
-    if not articles:
-        raise HTTPException(502, "В RSS нет подходящих статей")
-    records = [await publish(article, request) for article in articles]
-    return {"published": len(records), "skipped": skipped, "records": records}
-
-
-@app.get("/articles", summary="Прочитать обработанные статьи")
-def articles(limit: int = Query(20, ge=1, le=100),
-             offset: int = Query(0, ge=0, le=2**63 - 1), source: str | None = None):
-    items = storage.query("""
-        SELECT * FROM articles WHERE (? IS NULL OR source = ?)
-        ORDER BY id DESC LIMIT ? OFFSET ?
-    """, (source, source, limit, offset))
-    return {"count": len(items), "items": items}
-
-
-@app.get("/articles/{article_id}", summary="Найти статью по номеру SQLite")
-def article(article_id: int):
-    rows = storage.query("SELECT * FROM articles WHERE id = ?", (str(article_id),))
+@app.get("/jobs/{job_id}")
+def job_result(job_id: str):
+    rows = storage.query("SELECT * FROM jobs WHERE id = ?", (job_id,))
     if not rows:
-        raise HTTPException(404, "Статья не найдена")
+        raise HTTPException(404, "Результат ещё не готов или id неизвестен")
     return rows[0]
 
 
-@app.get("/stats", summary="Сколько статей и слов получено по каждому источнику")
-def stats():
-    return storage.query("""
-        SELECT source, COUNT(*) AS articles, SUM(word_count) AS words
-        FROM articles GROUP BY source ORDER BY source
-    """)
+@app.get("/articles")
+def articles(response: Response, source: str | None = None):
+    version = cache.get("cache:version") or "0"
+    key = f"articles:v{version}:{json.dumps(source)}"
+    raw = cache.get(key)
+    result = "HIT" if raw is not None else "MISS"
+    response.headers["X-Cache"] = result
+    metrics.CACHE.labels(result).inc()
+    if raw is not None:
+        return json.loads(raw)
+    items = storage.query("""
+        SELECT * FROM articles WHERE (? IS NULL OR source = ?) ORDER BY id DESC
+    """, (source, source))
+    page = {"count": len(items), "items": items}
+    cache.setex(key, 60, json.dumps(page))
+    return page
